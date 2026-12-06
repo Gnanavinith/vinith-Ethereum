@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: complete-trade-auto-backend
+    name: complete-trade-auto-eth-backend
     env: python
     region: oregon
     plan: free
@@ -23,7 +23,19 @@ services:
       - key: PAPER_MODE
         value: "true"
       - key: TRADING_SYMBOL
-        value: BTCUSD
+        value: ETHUSD
+      - key: TICK_SIZE
+        value: "0.05"
+      - key: CONTRACT_VALUE
+        value: "0.01"
+      - key: MONGODB_DB_NAME
+        value: complete_trade_auto
+      - key: MONGODB_SIGNALS_COLLECTION
+        value: eth_signals
+      - key: MONGODB_TRADES_COLLECTION
+        value: eth_trades
+      - key: MONGODB_EQUITY_COLLECTION
+        value: eth_equity_logs
       - key: SIGNAL_TIMEFRAME
         value: 15m
       - key: GEMINI_MODEL

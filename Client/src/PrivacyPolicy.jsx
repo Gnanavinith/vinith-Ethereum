@@ -7,17 +7,17 @@ export default function PrivacyPolicy() {
 
         <div className="space-y-4 text-gray-700 text-sm leading-relaxed">
           <p>
-            Welcome to <strong>Complete Trade Auto</strong> ("we", "our", or "us"). This privacy policy explains how we handle data when delivering Bitcoin SMC market analysis and trade signals via our dashboard and Telegram bot.
+            Welcome to <strong>Complete Trade Auto</strong> ("we", "our", or "us"). This privacy policy explains how we handle data when delivering Ethereum SMC market analysis and trade signals via our dashboard and Telegram bot.
           </p>
 
           <h2 className="text-lg font-semibold text-gray-900 mt-4">1. Information We Collect</h2>
           <p>
-            When you connect your Telegram chat with our bot, only your Telegram chat ID is used to deliver automated BTC SMC signal alerts and market intelligence updates.
+            When you connect your Telegram chat with our bot, only your Telegram chat ID is used to deliver automated ETH SMC signal alerts and market intelligence updates.
           </p>
 
           <h2 className="text-lg font-semibold text-gray-900 mt-4">2. How We Use Your Information</h2>
           <ul className="list-disc pl-5 space-y-1">
-            <li>Deliver real-time BTC SMC trade signals and follow-up updates (entry zone touched, TP/SL hit, invalidation) via Telegram.</li>
+            <li>Deliver real-time ETH SMC trade signals and follow-up updates (entry zone touched, TP/SL hit, invalidation) via Telegram.</li>
             <li>Log signal outcomes internally to track win rate, average risk-to-reward ratio, and drawdown.</li>
           </ul>
 

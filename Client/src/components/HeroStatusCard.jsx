@@ -96,8 +96,8 @@ function deriveHeroState(activeSignal, latestSignal, cooldownRem, smcDiag, cfg, 
     signal: null,
     headline: 'Waiting for setup',
     actionLine: loading
-      ? 'Nothing to do — syncing latest 15m / 1H / 4H BTCUSD signal state.'
-      : `Nothing to do — ${smcDiag?.reason || 'monitoring 15m / 1H / 4H BTCUSD structure.'}`,
+      ? 'Nothing to do — syncing latest 15m / 1H / 4H ETHUSD signal state.'
+      : `Nothing to do — ${smcDiag?.reason || 'monitoring 15m / 1H / 4H ETHUSD structure.'}`,
     distSlPct: null,
     distTp1Pct: null,
     distSlR: null,

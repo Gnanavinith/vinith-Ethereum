@@ -1,6 +1,6 @@
 """
 Signal-Only Engine (Phase 1):
-Monitors BTCUSD read-only market data, generates SMC signals with SL/TP1/TP2,
+Monitors ETHUSD (configurable via TRADING_SYMBOL) read-only market data, generates SMC signals with SL/TP1/TP2,
 tracks active signal lifecycle (entry touched, TP1/TP2 hit, SL hit, expiry/invalidation),
 enforces single-active-signal + cooldown rules, logs signals/stats, and notifies Telegram.
 Never places, modifies, or cancels exchange orders.
@@ -18,7 +18,7 @@ from app.strategies.smc import SmcSignal, SmcStrategy
 from app.signal_logger import SignalLogger
 from app.stats.bucket_stats import BucketStatsTracker
 from app.telegram import TelegramNotifier, telegram_notifier
-from app.indicators import atr, adx
+from app.indicators import atr, adx, rsi
 
 log = logging.getLogger("signal_engine")
 
@@ -171,7 +171,7 @@ def advance_signal_lifecycle(
     slippage_pct: float = 0.0,
     entry_order_type: str = "market",
     limit_fill_ticks: int = 1,
-    tick_size: float = 0.5,
+    tick_size: float = 0.05,
     bar_secs: int = 900,
 ) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]]]:
     """
@@ -241,7 +241,7 @@ def advance_signal_lifecycle(
                 "signal": active,
                 "event": "SL_HIT",
                 "cooldown_until_ts": now_ts + cooldown_secs,
-            }, {"event": "SL_HIT", "detail": f"Entry zone touched and stop loss hit at {sl:,.0f}"}
+            }, {"event": "SL_HIT", "detail": f"Entry zone touched and stop loss hit at {sl:,.2f}"}
 
         if hit_sl_price or invalid_close:
             active["status"] = "INVALIDATED"
@@ -293,7 +293,7 @@ def advance_signal_lifecycle(
                 "action": "monitoring_active",
                 "signal": active,
                 "event": "ENTRY_TOUCHED",
-            }, {"event": "ENTRY_TOUCHED", "detail": f"Price entered zone [{zone_bottom:,.0f} - {zone_top:,.0f}]"}
+            }, {"event": "ENTRY_TOUCHED", "detail": f"Price entered zone [{zone_bottom:,.2f} - {zone_top:,.2f}]"}
 
         return {"action": "monitoring_pending", "signal": active}, None
 
@@ -323,7 +323,7 @@ def advance_signal_lifecycle(
                     entry_fee_pct=entry_fee, exit_fee_pct=taker_fee_pct,
                     entry_slippage_pct=entry_slip, exit_slippage_pct=slippage_pct,
                 )
-                detail = f"Stop loss hit at {sl:,.0f}"
+                detail = f"Stop loss hit at {sl:,.2f}"
                 event_name = "SL_HIT"
                 active["status"] = "SL_HIT"
                 active["outcome"] = "SL_HIT"
@@ -360,7 +360,7 @@ def advance_signal_lifecycle(
                 "signal": active,
                 "event": "TP2_HIT",
                 "cooldown_until_ts": now_ts + cooldown_secs,
-            }, {"event": "TP2_HIT", "detail": f"Final liquidity pool target {tp2:,.0f} reached"}
+            }, {"event": "TP2_HIT", "detail": f"Final liquidity pool target {tp2:,.2f} reached"}
 
         if hit_tp1 and not tp1_already_hit:
             active["tp1_hit"] = True
@@ -378,7 +378,7 @@ def advance_signal_lifecycle(
                 "action": "signal_tp1_hit",
                 "signal": active,
                 "event": "TP1_HIT",
-            }, {"event": "TP1_HIT", "detail": f"TP1 {tp1:,.0f} reached; SL moved to BE, tracking TP2 {tp2:,.0f}"}
+            }, {"event": "TP1_HIT", "detail": f"TP1 {tp1:,.2f} reached; SL moved to BE, tracking TP2 {tp2:,.2f}"}
 
         return {"action": "monitoring_active", "signal": active}, None
 
@@ -409,20 +409,21 @@ class SignalOnlyEngine:
             )
             self.bucket_stats = BucketStatsTracker(cfg.stats, storage_path=default_bucket_path, auto_load=True)
 
-        self.btc_product_id: Optional[int] = None
-        self.btc_symbol: str = cfg.strategy.symbol or "BTCUSD"
+        self.product_id: Optional[int] = None
+        self.symbol: str = cfg.strategy.symbol or "ETHUSD"
         self.last_cooldown_until_ts: int = 0
         self.last_price: float = 0.0
         self.last_diagnostic: Dict[str, Any] = {}
 
     def initialize(self):
-        """Read-only initialization (discovers BTCUSD product ID without auth calls)."""
-        self.btc_product_id = self.client.get_btc_product_id()
-        self.btc_symbol = self.client._btc_symbol
+        """Read-only initialization (discovers product ID without auth calls)."""
+        target_symbol = self.cfg.strategy.symbol or "ETHUSD"
+        self.product_id = self.client.get_product_id(target_symbol)
+        self.symbol = self.client._symbol
         log.info(
             "SignalOnlyEngine initialized (product_id=%d, symbol=%s, execution_enabled=%s)",
-            self.btc_product_id,
-            self.btc_symbol,
+            self.product_id,
+            self.symbol,
             self.cfg.execution_enabled,
         )
 
@@ -472,15 +473,15 @@ class SignalOnlyEngine:
 
     def run_cycle(self) -> Dict[str, Any]:
         """Run one read-only analysis + signal lifecycle cycle."""
-        if self.btc_product_id is None:
+        if self.product_id is None:
             self.initialize()
 
         now_ts = int(time.time())
         result: Dict[str, Any] = {"timestamp": now_ts, "status": "ok", "action": "none", "mode": "SIGNAL_ONLY"}
 
         try:
-            df_15m = self.client.get_candles(symbol=self.btc_symbol, resolution="15m", limit=200)
-            df_1h = self.client.get_candles(symbol=self.btc_symbol, resolution="1h", limit=120)
+            df_15m = self.client.get_candles(symbol=self.symbol, resolution="15m", limit=200)
+            df_1h = self.client.get_candles(symbol=self.symbol, resolution="1h", limit=120)
 
             if df_15m.empty:
                 result["status"] = "error"
@@ -492,7 +493,7 @@ class SignalOnlyEngine:
             bar_close = float(df_15m["close"].iloc[-1])
 
             try:
-                ticker = self.client.get_ticker(self.btc_symbol)
+                ticker = self.client.get_ticker(self.symbol)
                 live_p = float(ticker.get("mark_price") or ticker.get("close") or bar_close)
                 self.last_price = live_p
                 bar_high = max(bar_high, live_p)
@@ -504,6 +505,7 @@ class SignalOnlyEngine:
             regime = detect_regime(df_15m)
             adx_val = float(adx(df_15m, 14).iloc[-1]) if len(df_15m) >= 15 else 0.0
             atr_val = float(atr(df_15m, 14).iloc[-1]) if len(df_15m) >= 15 else 0.0
+            rsi_val = float(rsi(df_15m["close"], 14).iloc[-1]) if len(df_15m) >= 15 else 0.0
 
             active_sig = self.signal_logger.get_active_signal()
             if active_sig is not None:
@@ -515,6 +517,7 @@ class SignalOnlyEngine:
                     "regime": regime.value,
                     "adx": round(adx_val, 2),
                     "atr": round(atr_val, 2),
+                    "rsi": round(rsi_val, 2),
                     "active_signal_id": active_sig.get("id"),
                     "status": active_sig.get("status"),
                 }
@@ -525,14 +528,30 @@ class SignalOnlyEngine:
                 rem = self.last_cooldown_until_ts - now_ts
                 result["action"] = "cooldown"
                 result["reason"] = f"Cooldown active ({rem}s remaining)"
-                result["diagnostic"] = {"timestamp": now_ts, "price": self.last_price, "regime": regime.value, "cooldown_sec": rem}
+                result["diagnostic"] = {
+                    "timestamp": now_ts,
+                    "price": self.last_price,
+                    "regime": regime.value,
+                    "adx": round(adx_val, 2),
+                    "atr": round(atr_val, 2),
+                    "rsi": round(rsi_val, 2),
+                    "cooldown_sec": rem,
+                }
                 self.last_diagnostic = result["diagnostic"]
                 return result
 
             if regime in (MarketRegime.CHAOS, MarketRegime.UNKNOWN):
                 result["action"] = "stay_flat"
                 result["reason"] = f"Regime is {regime.value} (Blocked)"
-                self.last_diagnostic = {"timestamp": now_ts, "price": self.last_price, "regime": regime.value, "reason": result["reason"]}
+                self.last_diagnostic = {
+                    "timestamp": now_ts,
+                    "price": self.last_price,
+                    "regime": regime.value,
+                    "adx": round(adx_val, 2),
+                    "atr": round(atr_val, 2),
+                    "rsi": round(rsi_val, 2),
+                    "reason": result["reason"],
+                }
                 return result
 
             smc_sig = self.smc_strategy.evaluate(df_15m, df_1h, allow_pending_zone=True)
@@ -545,13 +564,16 @@ class SignalOnlyEngine:
                     "timestamp": now_ts,
                     "price": self.last_price,
                     "regime": regime.value,
+                    "adx": round(adx_val, 2),
+                    "atr": round(atr_val, 2),
+                    "rsi": round(rsi_val, 2),
                     "smc": smc_sig.to_dict(),
                 }
                 return result
 
             sig_doc = build_signal_record(
                 smc_sig=smc_sig,
-                symbol=self.btc_symbol,
+                symbol=self.symbol,
                 timeframe=self.cfg.strategy.timeframe,
                 now_ts=now_ts,
                 regime_name=regime.value,
@@ -566,6 +588,9 @@ class SignalOnlyEngine:
                 "timestamp": now_ts,
                 "price": self.last_price,
                 "regime": regime.value,
+                "adx": round(adx_val, 2),
+                "atr": round(atr_val, 2),
+                "rsi": round(rsi_val, 2),
                 "smc": smc_sig.to_dict(),
                 "active_signal_id": sig_doc["id"],
             }

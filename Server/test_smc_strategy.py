@@ -162,20 +162,21 @@ def test_smc_bullish_setup_and_telegram_format():
     assert sig.rr_ratio is not None and sig.rr_ratio >= 2.0
 
     msg = TelegramNotifier.format_new_signal({
+        "symbol": "ETHUSD",
         "direction": "LONG",
-        "entry_price": 60500,
-        "stop_loss": 60100,
-        "tp1": 61300,
-        "tp2": 62000,
+        "entry_price": 2500.50,
+        "stop_loss": 2480.00,
+        "tp1": 2541.50,
+        "tp2": 2580.00,
         "rr_ratio": 2.0,
         "reason": "SSL sweep + 15m CHoCH + FVG retest",
         "timeframe": "15m",
-        "entry_zone": [60450, 60550],
+        "entry_zone": [2495.00, 2505.00],
     })
-    assert "🟢 BTC LONG" in msg
-    assert "Entry: 60,500" in msg
-    assert "SL: 60,100" in msg
-    assert "TP1: 61,300 | TP2: 62,000" in msg
+    assert "🟢 ETH LONG" in msg
+    assert "Entry: 2,500.50" in msg
+    assert "SL: 2,480.00" in msg
+    assert "TP1: 2,541.50 | TP2: 2,580.00" in msg
     assert "RR: 1:2.0" in msg
     assert "Reason: SSL sweep + 15m CHoCH + FVG retest" in msg
     assert "Time:" in msg and "IST" in msg and "UTC" in msg
@@ -183,16 +184,16 @@ def test_smc_bullish_setup_and_telegram_format():
 
 def test_signal_lifecycle_and_stats():
     class _DummyClient:
-        _btc_symbol = "BTCUSD"
+        _symbol = "ETHUSD"
         def __init__(self, df_15m, df_1h):
             self.df_15m = df_15m
             self.df_1h = df_1h
             self.ticker_price = float(df_15m["close"].iloc[-1])
-        def get_btc_product_id(self):
-            return 27
-        def get_candles(self, symbol="BTCUSD", resolution="15m", limit=200):
+        def get_product_id(self, symbol="ETHUSD"):
+            return 3136
+        def get_candles(self, symbol="ETHUSD", resolution="15m", limit=200):
             return self.df_15m if resolution == "15m" else self.df_1h
-        def get_ticker(self, symbol="BTCUSD"):
+        def get_ticker(self, symbol="ETHUSD"):
             return {"mark_price": self.ticker_price}
 
     class _DummyNotifier(TelegramNotifier):

@@ -2,6 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import {
   getBucketStats,
   getConfig,
+  getLatestBacktest,
   getSignals,
   getStatus,
   normalizeStatusResponse,
@@ -147,8 +148,13 @@ export default function App() {
       if (tabId === 'stats' && !bucketData && !loadingBuckets) {
         void refreshBuckets()
       }
+      if (tabId === 'research' && !backtest && !loadingBt) {
+        getLatestBacktest().then((bt) => {
+          if (bt && !bt.error) setBacktest(bt)
+        }).catch(() => {})
+      }
     },
-    [bucketData, loadingBuckets, refreshBuckets]
+    [bucketData, loadingBuckets, refreshBuckets, backtest, loadingBt]
   )
 
   // Initial fetch, debounced 15s polling + Page Visibility pause
@@ -314,7 +320,7 @@ export default function App() {
     void fetchAll(nextLim)
   }
 
-  const btcPrice = Number(status?.price || 0)
+  const markPrice = Number(status?.price || 0)
   const activeSignal = status?.active_signal || null
   const latestSignal = activeSignal || status?.latest_signal || signals[0] || null
   const stats = status?.stats || {}
@@ -347,8 +353,8 @@ export default function App() {
 
   const sparkValues = useMemo(() => {
     if (priceHistory.length >= 2) return priceHistory
-    return btcPrice > 0 ? [btcPrice, btcPrice] : []
-  }, [priceHistory, btcPrice])
+    return markPrice > 0 ? [markPrice, markPrice] : []
+  }, [priceHistory, markPrice])
 
   return (
     <div className="min-h-[100dvh] bg-[var(--bg)] text-[var(--text)] pb-28 md:pb-8">
@@ -357,7 +363,7 @@ export default function App() {
         activeTab={activeTab}
         onTab={handleTabChange}
         counts={{ signals: signals.length }}
-        priceText={btcPrice > 0 ? money(btcPrice) : '—'}
+        priceText={markPrice > 0 ? money(markPrice) : '—'}
         signalText={activeSignal ? activeSignal.status : 'Scanning'}
         connTone={connTone}
         connLabel={connLabel}
@@ -389,7 +395,7 @@ export default function App() {
               cooldownRem={cooldownRem}
               smcDiag={smcDiag}
               cfg={cfg}
-              livePrice={btcPrice}
+              livePrice={markPrice}
               nowSec={nowSec}
               bucketEstimate={status?.bucket_estimate}
             />
@@ -398,9 +404,9 @@ export default function App() {
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
               <StatCard
                 label="Mark Price"
-                value={btcPrice > 0 ? money(btcPrice) : '—'}
+                value={markPrice > 0 ? money(markPrice) : '—'}
                 sparkline={<MiniSparkline values={sparkValues} />}
-                sub={`${status?.symbol || 'BTCUSD'} · Bias ${smcDiag?.htf_bias ?? 'SCANNING'} · ${diag?.regime || 'REGIME'}`}
+                sub={`${status?.symbol || 'ETHUSD'} · Bias ${smcDiag?.htf_bias ?? 'SCANNING'} · ${diag?.regime || 'REGIME'}`}
               />
 
               <StatCard
@@ -479,7 +485,7 @@ export default function App() {
 
             <Suspense fallback={<PanelSkeleton height="min-h-[360px]" />}>
               <TradingViewChart
-                defaultSymbol="BINANCE:BTCUSDT"
+                defaultSymbol="BINANCE:ETHUSDT"
                 activeSignal={activeSignal}
                 themeMode={effectiveTheme}
               />

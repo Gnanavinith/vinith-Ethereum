@@ -5,7 +5,7 @@
 
 [build.environment]
   NODE_VERSION = "20"
-  VITE_API_BASE = "https://complete-trade-auto.onrender.com"
+  VITE_API_BASE = "https://complete-trade-auto-eth-backend.onrender.com"
 
 [[redirects]]
   from = "/*"

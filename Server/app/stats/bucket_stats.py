@@ -521,7 +521,7 @@ class BucketStatsTracker:
 
 
 def build_training_bucket_stats(
-    symbol: str = "BTCUSD",
+    symbol: str = "ETHUSD",
     days: int = 365,
     train_months: int = 8,
     total_months: int = 12,

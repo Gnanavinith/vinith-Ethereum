@@ -1,5 +1,5 @@
 """
-Central configuration for BTC-only Signal-Only SMC Trading System on Delta Exchange India.
+Central configuration for ETH-focused Signal-Only SMC Trading System on Delta Exchange India.
 Phase 1: Signal-Only Mode (EXECUTION_ENABLED=false by default).
 All values are overridable via environment variables.
 """
@@ -67,12 +67,14 @@ class RiskConfig:
     min_rr_ratio: float = _f("MIN_RR_RATIO", 2.0)  # Minimum 1:2 risk-reward
     preferred_rr_ratio: float = _f("PREFERRED_RR_RATIO", 3.0)  # Preferred 1:3 risk-reward
     tp1_fraction: float = _f("TP1_FRACTION", 0.5)  # Fraction closed at TP1 (0.5 = 50% partial; 0.0 = move SL to BE only)
-    # Verified from Delta Exchange India public API (/v2/products BTCUSD):
-    # maker_commission_rate=0.0002 (0.02%/side), taker_commission_rate=0.0005 (0.05%/side), tick_size=0.5 USD.
+    # Verified from Delta Exchange India public API (/v2/products ETHUSD):
+    # maker_commission_rate=0.0002 (0.02%/side), taker_commission_rate=0.0005 (0.05%/side),
+    # tick_size=0.05 USD, contract_value=0.01 ETH/contract.
     # Note: Delta India levies 18% GST on trading fees; VIP tier discounts cannot be verified without auth keys.
     taker_fee_pct: float = _f("TAKER_FEE_PCT", 0.0005)
     maker_fee_pct: float = _f("MAKER_FEE_PCT", 0.0002)
     slippage_pct: float = _f("SLIPPAGE_PCT", 0.0002)
+    contract_value: float = _f("CONTRACT_VALUE", 0.01)  # ETHUSD contract size verified from Delta India /v2/products
     max_cost_r: float = _f("MAX_COST_R", 0.0)  # 0.0 = disabled; e.g. 0.15 caps round-trip cost <= 15% of 1R
     min_stop_pct: float = _f("MIN_STOP_PCT", 0.0)  # 0.0 = disabled
     min_stop_atr: float = _f("MIN_STOP_ATR", 0.0)  # 0.0 = disabled
@@ -81,14 +83,14 @@ class RiskConfig:
 @dataclass
 class StrategyConfig:
     timeframe: str = os.getenv("SIGNAL_TIMEFRAME", "15m")
-    symbol: str = os.getenv("TRADING_SYMBOL", "BTCUSD")
+    symbol: str = os.getenv("TRADING_SYMBOL", "ETHUSD")
     smc_swing_left: int = _i("SMC_SWING_LEFT", 2)
     smc_swing_right: int = _i("SMC_SWING_RIGHT", 2)
     smc_sweep_lookback: int = _i("SMC_SWEEP_LOOKBACK", 12)
     smc_equal_tol_pct: float = _f("SMC_EQUAL_TOL_PCT", 0.15) / 100
     smc_stop_buffer_atr: float = _f("SMC_STOP_BUFFER_ATR", 0.15)
     entry_order_type: str = os.getenv("ENTRY_ORDER_TYPE", "market").strip().lower()  # "market" or "limit"
-    tick_size: float = _f("TICK_SIZE", 0.5)  # BTCUSD tick size verified from Delta India /v2/products
+    tick_size: float = _f("TICK_SIZE", 0.05)  # ETHUSD tick size verified from Delta India /v2/products
     limit_fill_ticks: int = _i("LIMIT_FILL_TICKS", 1)  # Require price to trade through limit by >= N ticks to fill
     smc_ema_filter: bool = _b("SMC_EMA_FILTER", True)
     smc_session_filter: bool = _b("SMC_SESSION_FILTER", True)
@@ -144,6 +146,9 @@ class AppConfig:
     paper_mode: bool = _b("PAPER_MODE", True)
     mongodb_uri: str = os.getenv("MONGODB_URI", "mongodb://localhost:27017")
     mongodb_db_name: str = os.getenv("MONGODB_DB_NAME", "complete_trade_auto")
+    mongodb_signals_collection: str = os.getenv("MONGODB_SIGNALS_COLLECTION", "eth_signals")
+    mongodb_trades_collection: str = os.getenv("MONGODB_TRADES_COLLECTION", "eth_trades")
+    mongodb_equity_collection: str = os.getenv("MONGODB_EQUITY_COLLECTION", "eth_equity_logs")
     signals_log_file: str = os.getenv(
         "SIGNALS_LOG_FILE",
         str(Path(__file__).resolve().parent.parent / "data" / "signals.json"),

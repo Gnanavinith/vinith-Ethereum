@@ -8,8 +8,9 @@ log = logging.getLogger("liquidity")
 
 
 class LiquidityCalculator:
-    def __init__(self, max_slippage_pct: float = 0.002):
+    def __init__(self, max_slippage_pct: float = 0.002, contract_value: float = 0.01):
         self.max_slippage_pct = max_slippage_pct
+        self.contract_value = contract_value
 
     def analyze_orderbook(self, orderbook: Dict[str, Any], order_size_contracts: int, is_buy: bool) -> Dict[str, Any]:
         """
@@ -56,8 +57,8 @@ class LiquidityCalculator:
         total_ask_qty = sum(float(a[1]) for a in asks[:20])
         imbalance = (total_bid_qty - total_ask_qty) / (total_bid_qty + total_ask_qty) if (total_bid_qty + total_ask_qty) > 0 else 0.0
 
-        # Estimate fill price by walking the book for order size (contracts * 0.001 BTC)
-        target_btc_qty = order_size_contracts * 0.001
+        # Estimate fill price by walking the book for order size (contracts * contract_value)
+        target_qty = order_size_contracts * self.contract_value
         book_side = asks if is_buy else bids
         filled_qty = 0.0
         total_cost = 0.0
@@ -65,13 +66,13 @@ class LiquidityCalculator:
         for level in book_side:
             p = float(level[0])
             sz = float(level[1])
-            take_qty = min(sz, target_btc_qty - filled_qty)
+            take_qty = min(sz, target_qty - filled_qty)
             total_cost += p * take_qty
             filled_qty += take_qty
-            if filled_qty >= target_btc_qty:
+            if filled_qty >= target_qty:
                 break
 
-        if filled_qty < target_btc_qty and book_side:
+        if filled_qty < target_qty and book_side:
             # fallback if book is thin
             avg_fill_price = float(book_side[-1][0])
         elif filled_qty > 0:

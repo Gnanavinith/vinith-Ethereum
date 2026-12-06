@@ -42,12 +42,12 @@ class DeltaClient:
         self.base_url = cfg.base_url.rstrip("/")
         self.session = requests.Session()
         self.session.headers.update({
-            "User-Agent": "CompleteTradeAuto-BTCBot/1.0",
+            "User-Agent": "CompleteTradeAuto-ETHBot/1.0",
             "Content-Type": "application/json",
             "Accept": "application/json",
         })
-        self._btc_product_id: Optional[int] = None
-        self._btc_symbol: str = "BTCUSD"
+        self._product_id: Optional[int] = None
+        self._symbol: str = config.strategy.symbol or "ETHUSD"
 
         # IP-whitelist / auth failure handling
         # -------------------------------------------------------------------
@@ -259,35 +259,57 @@ class DeltaClient:
             return res
         return res.get("result", [])
 
-    def get_btc_product_id(self) -> int:
-        """Dynamically fetch and cache BTC perpetual product ID and symbol."""
-        if self._btc_product_id is not None:
-            return self._btc_product_id
+    def get_product_id(self, symbol: Optional[str] = None) -> int:
+        """Dynamically fetch and cache perpetual product ID and symbol (defaults to TRADING_SYMBOL / ETHUSD)."""
+        target = (symbol or config.strategy.symbol or "ETHUSD").strip().upper()
+        if self._product_id is not None and self._symbol.upper() == target:
+            return self._product_id
 
+        base_asset = target.replace("USDT", "").replace("USD", "") or "ETH"
         products = self.get_products()
+
+        # 1. Exact symbol match
         for p in products:
-            symbol = p.get("symbol", "")
-            contract_type = p.get("contract_type", "")
-            if symbol in ("BTCUSD", "BTCUSDT") or (p.get("underlying_asset", {}).get("symbol") == "BTC" and contract_type == "perpetual"):
-                self._btc_product_id = int(p["id"])
-                self._btc_symbol = symbol
-                log.info("Discovered BTC product ID: %d (symbol=%s)", self._btc_product_id, symbol)
-                return self._btc_product_id
+            p_sym = p.get("symbol", "").upper()
+            if p_sym == target:
+                self._product_id = int(p["id"])
+                self._symbol = p.get("symbol", target)
+                log.info("Discovered %s product ID: %d (symbol=%s)", target, self._product_id, self._symbol)
+                return self._product_id
 
+        # 2. Underlying perpetual match
         for p in products:
-            if "BTC" in p.get("symbol", "") and "PERP" in p.get("contract_type", "").upper():
-                self._btc_product_id = int(p["id"])
-                self._btc_symbol = p.get("symbol", "BTCUSD")
-                log.info("Fallback discovered BTC product ID: %d (symbol=%s)", self._btc_product_id, self._btc_symbol)
-                return self._btc_product_id
+            p_sym = p.get("symbol", "")
+            contract_type = p.get("contract_type", "").lower()
+            underlying = (p.get("underlying_asset") or {}).get("symbol", "").upper()
+            if p_sym.upper() in (f"{base_asset}USD", f"{base_asset}USDT") or (
+                underlying == base_asset and "perpetual" in contract_type
+            ):
+                self._product_id = int(p["id"])
+                self._symbol = p_sym
+                log.info("Discovered %s product ID: %d (symbol=%s)", base_asset, self._product_id, self._symbol)
+                return self._product_id
 
-        raise DeltaAPIError("Could not dynamically find BTC perpetual product ID from /v2/products")
+        # 3. Fallback substring match
+        for p in products:
+            p_sym = p.get("symbol", "")
+            if base_asset in p_sym.upper() and "PERP" in p.get("contract_type", "").upper():
+                self._product_id = int(p["id"])
+                self._symbol = p_sym or target
+                log.info("Fallback discovered %s product ID: %d (symbol=%s)", base_asset, self._product_id, self._symbol)
+                return self._product_id
 
-    def get_ticker(self, symbol: str = "BTCUSD") -> Dict[str, Any]:
+        raise DeltaAPIError(f"Could not dynamically find {target} perpetual product ID from /v2/products")
+
+    def get_eth_product_id(self) -> int:
+        """Dynamically fetch and cache ETH perpetual product ID and symbol."""
+        return self.get_product_id(config.strategy.symbol or "ETHUSD")
+
+    def get_ticker(self, symbol: str = "ETHUSD") -> Dict[str, Any]:
         """Fetch ticker for symbol."""
         return self._request("GET", f"/v2/tickers/{symbol}")
 
-    def get_candles(self, symbol: str = "BTCUSD", resolution: str = "15m", limit: int = 200, start: Optional[int] = None, end: Optional[int] = None) -> pd.DataFrame:
+    def get_candles(self, symbol: str = "ETHUSD", resolution: str = "15m", limit: int = 200, start: Optional[int] = None, end: Optional[int] = None) -> pd.DataFrame:
         """Fetch historical candles and return as pandas DataFrame."""
         if end is None:
             end = int(time.time())

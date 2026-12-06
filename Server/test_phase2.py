@@ -19,11 +19,11 @@ def main():
     log.info("Starting Phase 2 verification (Indicators & Regime Detector)...")
     client = make_delta_client(config.delta)
 
-    btc_id = client.get_btc_product_id()
-    btc_symbol = client._btc_symbol
+    product_id = client.get_product_id(config.strategy.symbol)
+    symbol = client._symbol
 
-    df = client.get_candles(symbol=btc_symbol, resolution="15m", limit=200)
-    log.info("Fetched %d candles for %s", len(df), btc_symbol)
+    df = client.get_candles(symbol=symbol, resolution="15m", limit=200)
+    log.info("Fetched %d candles for %s (product_id=%d)", len(df), symbol, product_id)
 
     # Test indicators
     df["ema9"] = ema(df["close"], 9)

@@ -1,6 +1,6 @@
 """
-Main FastAPI application for Complete Trade Auto — Phase 1: Signal-Only Mode (BTC Only).
-Analyses Delta Exchange India read-only BTCUSD market data via SMC,
+Main FastAPI application for Complete Trade Auto — Phase 1: Signal-Only Mode (ETHUSD).
+Analyses Delta Exchange India read-only ETHUSD (configurable via TRADING_SYMBOL) market data via SMC,
 logs signals + performance stats, pushes updates via WebSocket, and sends Telegram alerts.
 Order placement is hard-disabled via EXECUTION_ENABLED=false.
 """
@@ -69,7 +69,7 @@ async def _persist_if_signal(cycle_result: dict):
 
 
 async def signal_loop():
-    log.info("Starting SignalOnlyEngine background loop (read-only BTCUSD)...")
+    log.info("Starting SignalOnlyEngine background loop (read-only %s)...", config.strategy.symbol)
     try:
         signal_engine.initialize()
     except Exception as e:
@@ -162,7 +162,7 @@ def privacy_policy():
     <body>
         <div class="container">
             <h1>Privacy Policy</h1>
-            <p>Welcome to <strong>Complete Trade Auto</strong>. In Phase 1 (Signal-Only Mode), the system uses read-only BTC market data to deliver SMC trade signals via Telegram and the web dashboard without executing any exchange orders.</p>
+            <p>Welcome to <strong>Complete Trade Auto</strong>. In Phase 1 (Signal-Only Mode), the system uses read-only Ethereum (ETHUSD) market data to deliver SMC trade signals via Telegram and the web dashboard without executing any exchange orders.</p>
         </div>
     </body>
     </html>
@@ -194,7 +194,7 @@ async def health():
         "mode": "SIGNAL_ONLY",
         "execution_enabled": config.execution_enabled,
         "env": config.delta.env,
-        "symbol": signal_engine.btc_symbol,
+        "symbol": signal_engine.symbol,
         "telegram_configured": telegram_notifier.is_configured(),
         "seconds_since_last_cycle": round(now - _last_cycle_at, 1) if _last_cycle_at else None,
     }
@@ -246,7 +246,7 @@ def get_status():
     return {
         "mode": "SIGNAL_ONLY",
         "execution_enabled": config.execution_enabled,
-        "symbol": signal_engine.btc_symbol,
+        "symbol": signal_engine.symbol,
         "price": signal_engine.last_price,
         "active_signal": active_signal,
         "latest_signal": latest_signal,
@@ -268,7 +268,7 @@ def get_config():
         "mode": "SIGNAL_ONLY",
         "execution_enabled": config.execution_enabled,
         "signal": {
-            "symbol": signal_engine.btc_symbol,
+            "symbol": signal_engine.symbol,
             "timeframe": config.strategy.timeframe,
             "ema_fast": 9,
             "ema_slow": 21,
@@ -349,10 +349,10 @@ def test_telegram(message: str = "Complete Trade Auto (Phase 1 Signal-Only): Tel
 
 @app.get("/symbols")
 def symbols():
-    """Read-only BTCUSD price feed for chart/header display."""
+    """Read-only symbol price feed for chart/header display."""
     price = signal_engine.last_price or 0.0
     try:
-        df = client.get_candles(symbol=signal_engine.btc_symbol, resolution="15m", limit=5)
+        df = client.get_candles(symbol=signal_engine.symbol, resolution="15m", limit=5)
         if not df.empty:
             price = float(df["close"].iloc[-1])
             signal_engine.last_price = price
@@ -361,7 +361,7 @@ def symbols():
 
     active = signal_engine.signal_logger.get_active_signal()
     return [{
-        "symbol": signal_engine.btc_symbol,
+        "symbol": signal_engine.symbol,
         "price": price,
         "active_signal": 1 if active else 0,
     }]
@@ -372,11 +372,31 @@ def stats_buckets():
     """Return hierarchical Bayesian bucket posteriors & credible intervals (read-only)."""
     if signal_engine.bucket_stats is None:
         return {"meta": {}, "buckets": {}}
+    try:
+        signal_engine.bucket_stats.load()
+    except Exception:
+        pass
     data = signal_engine.bucket_stats.to_dict()
     return {
         "meta": data.get("meta", {}),
         "buckets": data.get("buckets", {}),
     }
+
+
+@app.get("/backtest/latest")
+def get_latest_backtest():
+    """Return cached historical backtest results if matching the active trading symbol."""
+    import json
+    from app.backtest import DEFAULT_RESULTS_PATH
+    if not DEFAULT_RESULTS_PATH.exists():
+        return None
+    try:
+        data = json.loads(DEFAULT_RESULTS_PATH.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and data.get("symbol", "").upper() == (config.strategy.symbol or "ETHUSD").upper():
+            return data
+    except Exception as e:
+        log.warning("Could not read cached backtest results: %s", e)
+    return None
 
 
 @app.get("/backtest")
@@ -389,15 +409,15 @@ def run_backtest(
     """Run historical SMC walk-forward validation on read-only Delta candles."""
     from dataclasses import replace
     try:
-        btc_id = client.get_btc_product_id()
-        btc_symbol = client._btc_symbol
+        client.get_product_id(config.strategy.symbol)
+        target_symbol = client._symbol
         tf = timeframe or config.strategy.timeframe
-        df_1h = client.get_candles(symbol=btc_symbol, resolution="1h", limit=max(240, limit if tf == "1h" else 200))
-        df_primary = df_1h if tf == "1h" else client.get_candles(symbol=btc_symbol, resolution="15m", limit=limit)
+        df_1h = client.get_candles(symbol=target_symbol, resolution="1h", limit=max(240, limit if tf == "1h" else 200))
+        df_primary = df_1h if tf == "1h" else client.get_candles(symbol=target_symbol, resolution="15m", limit=limit)
 
         s_cfg = replace(
             config.strategy,
-            symbol=btc_symbol,
+            symbol=target_symbol,
             timeframe=tf,
             entry_order_type=(entry_order_type or config.strategy.entry_order_type),
         )
@@ -470,8 +490,8 @@ def get_ai_analysis():
         return {"success": True, "analysis": ai_analyst.latest_analysis}
 
     try:
-        df_15m = client.get_candles(symbol=signal_engine.btc_symbol, resolution="15m", limit=50)
-        price = float(df_15m["close"].iloc[-1]) if not df_15m.empty else 65000.0
+        df_15m = client.get_candles(symbol=signal_engine.symbol, resolution="15m", limit=50)
+        price = float(df_15m["close"].iloc[-1]) if not df_15m.empty else 2500.0
         from app.indicators import rsi, adx, ema
         rsi_val = float(rsi(df_15m["close"], 14).iloc[-1]) if not df_15m.empty else 50.0
         adx_val = float(adx(df_15m, 14).iloc[-1]) if not df_15m.empty else 25.0
@@ -481,7 +501,7 @@ def get_ai_analysis():
         regime = detect_regime(df_15m).value if not df_15m.empty else "TREND"
 
         analysis = ai_analyst.analyze_market(
-            symbol=signal_engine.btc_symbol,
+            symbol=signal_engine.symbol,
             price=price,
             regime=regime,
             rsi=rsi_val,
@@ -500,8 +520,8 @@ def generate_ai_analysis(send_notifications: bool = False):
     """Generates fresh Google Gemini market analysis."""
     from app.ai_analyst import ai_analyst
     try:
-        df_15m = client.get_candles(symbol=signal_engine.btc_symbol, resolution="15m", limit=50)
-        price = float(df_15m["close"].iloc[-1]) if not df_15m.empty else 65000.0
+        df_15m = client.get_candles(symbol=signal_engine.symbol, resolution="15m", limit=50)
+        price = float(df_15m["close"].iloc[-1]) if not df_15m.empty else 2500.0
         from app.indicators import rsi, adx, ema
         rsi_val = float(rsi(df_15m["close"], 14).iloc[-1]) if not df_15m.empty else 50.0
         adx_val = float(adx(df_15m, 14).iloc[-1]) if not df_15m.empty else 25.0
@@ -511,7 +531,7 @@ def generate_ai_analysis(send_notifications: bool = False):
         regime = detect_regime(df_15m).value if not df_15m.empty else "TREND"
 
         analysis = ai_analyst.analyze_market(
-            symbol=signal_engine.btc_symbol,
+            symbol=signal_engine.symbol,
             price=price,
             regime=regime,
             rsi=rsi_val,

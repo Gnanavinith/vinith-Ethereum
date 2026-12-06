@@ -18,12 +18,12 @@ def main():
     log.info("Starting Phase 3 verification (Baseline Strategy Backtest)...")
     client = make_delta_client(config.delta)
 
-    btc_id = client.get_btc_product_id()
-    btc_symbol = client._btc_symbol
+    product_id = client.get_product_id(config.strategy.symbol)
+    symbol = client._symbol
 
     # Fetch 500 candles (approx 5 days of 15m data)
-    df_15m = client.get_candles(symbol=btc_symbol, resolution="15m", limit=500)
-    df_1h = client.get_candles(symbol=btc_symbol, resolution="1h", limit=200)
+    df_15m = client.get_candles(symbol=symbol, resolution="15m", limit=500)
+    df_1h = client.get_candles(symbol=symbol, resolution="1h", limit=200)
 
     log.info("Fetched %d 15m candles and %d 1h candles for backtest", len(df_15m), len(df_1h))
 

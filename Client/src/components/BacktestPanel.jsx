@@ -81,7 +81,7 @@ export default function BacktestPanel({ backtest, loading, onRun }) {
         <div>
           <h2 className="text-[1.25rem] font-semibold text-[var(--text)]">Walk-Forward Backtester</h2>
           <p className="text-[0.75rem] text-[var(--text-muted)] mt-0.5">
-            Zero-lookahead replay on historical Delta BTCUSD candles with fees &amp; slippage
+            Zero-lookahead replay on historical Delta ETHUSD candles with fees &amp; slippage
           </p>
         </div>
 

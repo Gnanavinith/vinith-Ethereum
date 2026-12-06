@@ -2,11 +2,12 @@
 Keep-Alive Ping Script for Render Server.
 Pings the backend /health endpoint every 10 minutes to prevent the free tier container from sleeping.
 """
+import os
 import time
 import requests
 from datetime import datetime
 
-URL = "https://complete-trade-auto.onrender.com/status"
+URL = os.getenv("KEEP_ALIVE_URL", "https://complete-trade-auto-eth-backend.onrender.com/status")
 INTERVAL_SECONDS = 600  # 10 minutes (Render spins down after 15 minutes)
 
 def ping():

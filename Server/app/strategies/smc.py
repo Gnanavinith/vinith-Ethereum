@@ -1,5 +1,5 @@
 """
-Smart Money Concepts (SMC / ICT) Rule-Based Strategy Module for BTC Perpetual (15m Engine).
+Smart Money Concepts (SMC / ICT) Rule-Based Strategy Module for ETH/Crypto Perpetual (15m Engine).
 
 Implements the full Phase 1 rule-based pipeline:
 1. Higher-Timeframe Bias (4H / 1H Market Structure HH/HL/BOS/CHoCH + optional EMA 9/21 filter)

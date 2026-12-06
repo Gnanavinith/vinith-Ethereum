@@ -154,7 +154,7 @@ export default function AIAnalystCard({ onNotify }) {
           <div className="rounded-[8px] border border-[var(--border)] bg-[var(--surface-2)] p-3.5 space-y-1">
             <div className="text-[0.75rem] font-medium text-[var(--text-muted)]">Executive Summary</div>
             <div className="text-[0.875rem] leading-relaxed text-[var(--text)]">
-              {analysis?.summary || 'Click Refresh AI to evaluate current BTCUSD structure and risk stance.'}
+              {analysis?.summary || 'Click Refresh AI to evaluate current ETHUSD structure and risk stance.'}
             </div>
           </div>
 

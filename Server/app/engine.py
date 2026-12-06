@@ -25,19 +25,22 @@ class SingleBotEngine:
         self.cfg = cfg
         self.client = client
         self.risk_manager = RiskManager(cfg.risk, initial_equity=10000.0)
-        self.liquidity_calc = LiquidityCalculator(max_slippage_pct=cfg.risk.max_slippage_pct)
+        self.liquidity_calc = LiquidityCalculator(
+            max_slippage_pct=cfg.risk.max_slippage_pct,
+            contract_value=cfg.risk.contract_value,
+        )
         self.execution = ExecutionEngine(client)
         self.smc_strategy = SmcStrategy(cfg.strategy, cfg.risk)
         self.aggregator = Aggregator([self.smc_strategy], weights=[1.0])
 
-        self.btc_product_id: Optional[int] = None
-        self.btc_symbol: str = "BTCUSD"
+        self.product_id: Optional[int] = None
+        self.symbol: str = cfg.strategy.symbol or "ETHUSD"
         self.is_running: bool = True
 
     def initialize(self):
-        self.btc_product_id = self.client.get_btc_product_id()
-        self.btc_symbol = self.client._btc_symbol
-        log.info("SingleBotEngine initialized for product_id=%d (%s)", self.btc_product_id, self.btc_symbol)
+        self.product_id = self.client.get_product_id(self.cfg.strategy.symbol)
+        self.symbol = self.client._symbol
+        log.info("SingleBotEngine initialized for product_id=%d (%s)", self.product_id, self.symbol)
 
         # Sync wallet balance if real keys present
         try:
@@ -59,7 +62,7 @@ class SingleBotEngine:
         """
         Runs one evaluation cycle (once per closed candle).
         """
-        if self.btc_product_id is None:
+        if self.product_id is None:
             self.initialize()
 
         timestamp = int(time.time())
@@ -85,9 +88,9 @@ class SingleBotEngine:
 
         try:
             # 1. Fetch latest candles & orderbook
-            df_15m = self.client.get_candles(symbol=self.btc_symbol, resolution="15m", limit=200)
-            df_1h = self.client.get_candles(symbol=self.btc_symbol, resolution="1h", limit=100)
-            orderbook = self.client.get_l2_orderbook(self.btc_product_id) # type: ignore
+            df_15m = self.client.get_candles(symbol=self.symbol, resolution="15m", limit=200)
+            df_1h = self.client.get_candles(symbol=self.symbol, resolution="1h", limit=100)
+            orderbook = self.client.get_l2_orderbook(self.product_id) # type: ignore
 
             candles_15m_count = len(df_15m)
             candles_1h_count = len(df_1h)
@@ -127,7 +130,7 @@ class SingleBotEngine:
                     trend_1h_dir = "SIDEWAYS"
 
             # 2. Reconcile position with exchange (Source of Truth)
-            active_position = self.execution.reconcile_position(self.btc_product_id) # type: ignore
+            active_position = self.execution.reconcile_position(self.product_id) # type: ignore
 
             is_halted_flag, halt_reason_str = self.risk_manager.check_gates()
             gates_results = {
@@ -271,7 +274,7 @@ class SingleBotEngine:
                 result["trade"] = {"side": action, "contracts": contracts, "price": price, "sl": sl, "tp": tp}
             else:
                 exec_res = self.execution.execute_bracket_order(
-                    product_id=self.btc_product_id, # type: ignore
+                    product_id=self.product_id, # type: ignore
                     side=action,
                     contracts=contracts,
                     stop_loss_price=sl,

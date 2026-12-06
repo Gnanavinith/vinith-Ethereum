@@ -50,7 +50,7 @@ def run_checks():
     try:
         ticker = client.get_ticker(config.strategy.symbol)
         mark_price = float(ticker.get("mark_price") or ticker.get("close") or 0)
-        print(f"   ✅ Live BTCUSD Mark Price: ${mark_price:,.2f}")
+        print(f"   ✅ Live {config.strategy.symbol} Mark Price: ${mark_price:,.2f}")
 
         candles_15m = client.get_candles(config.strategy.symbol, config.strategy.timeframe, limit=100)
         print(f"   ✅ {config.strategy.timeframe} Candles Fetched: {len(candles_15m)}")
@@ -103,13 +103,13 @@ def run_checks():
     
     current_atr = atr(df_15m, 14).iloc[-1]
     num_contracts, sl_price, tp_price = risk_mgr.calculate_position_size(mark_price, current_atr, 0.60978)
-    print(f"   - Position Sizing for BTCUSD ($0.61 equity): {num_contracts} contract(s)")
+    print(f"   - Position Sizing for {config.strategy.symbol} ($0.61 equity): {num_contracts} contract(s)")
     print(f"   - Calculated ATR (14): ${current_atr:.2f}")
     print(f"   - Projected Stop Loss: ${sl_price:.2f}")
     print(f"   - Projected Take Profit: ${tp_price:.2f}")
     
-    min_margin_for_1_contract = (mark_price * 0.001) / config.risk.max_leverage
-    print(f"   - Min Margin needed for 1 BTCUSD contract at {config.risk.max_leverage}x leverage: ${min_margin_for_1_contract:.2f} USD")
+    min_margin_for_1_contract = (mark_price * config.risk.contract_value) / config.risk.max_leverage
+    print(f"   - Min Margin needed for 1 {config.strategy.symbol} contract at {config.risk.max_leverage}x leverage: ${min_margin_for_1_contract:.2f} USD")
 
     # 6. Live Engine Cycle Verification (Will it take entry right now?)
     print("\n[6] LIVE ENGINE RUN_CYCLE (ENTRY CHECK):")
@@ -126,8 +126,8 @@ def run_checks():
     # 7. Execution Engine & Product ID
     print("\n[7] EXECUTION ENGINE & PRODUCT ID:")
     exec_engine = ExecutionEngine(client)
-    product_id = client.get_btc_product_id()
-    print(f"   - BTC Product ID:  {product_id} ({client._btc_symbol})")
+    product_id = client.get_product_id(config.strategy.symbol)
+    print(f"   - Product ID:      {product_id} ({client._symbol})")
     print(f"   - Live Trading:    {config.delta.live_trading}")
     print(f"   - Paper Mode:      {config.paper_mode}")
 

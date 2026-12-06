@@ -4,15 +4,16 @@ import Badge from './ui/Badge.jsx'
 import { money } from '../utils/formatters.js'
 
 const POPULAR_SYMBOLS = [
-  { label: 'BTC/USDT (Binance)', value: 'BINANCE:BTCUSDT' },
-  { label: 'BTC/USD (Coinbase)', value: 'COINBASE:BTCUSD' },
-  { label: 'BTC/USD (Bitstamp)', value: 'BITSTAMP:BTCUSD' },
+  { label: 'ETH/USDT (Binance)', value: 'BINANCE:ETHUSDT' },
+  { label: 'ETH/USD (Coinbase)', value: 'COINBASE:ETHUSD' },
+  { label: 'ETH/USD (Bitstamp)', value: 'BITSTAMP:ETHUSD' },
 ]
 
-function TradingViewChart({ defaultSymbol = 'BINANCE:BTCUSDT', activeSignal = null, themeMode = 'light' }) {
+function TradingViewChart({ defaultSymbol = 'BINANCE:ETHUSDT', activeSignal = null, themeMode = 'light' }) {
   const sentinelRef = useRef(null)
   const containerRef = useRef(null)
-  const [selectedSymbol, setSelectedSymbol] = useState(defaultSymbol)
+  const [userSymbol, setUserSymbol] = useState(null)
+  const selectedSymbol = userSymbol || defaultSymbol
   const [timeframe, setTimeframe] = useState('15')
   const [inView, setInView] = useState(false)
   const [fullscreen, setFullscreen] = useState(false)
@@ -98,7 +99,7 @@ function TradingViewChart({ defaultSymbol = 'BINANCE:BTCUSDT', activeSignal = nu
             <Badge tone="neutral">Source: TradingView ({selectedSymbol})</Badge>
           </div>
           <p className="text-[0.75rem] text-[var(--text-muted)]">
-            Delta Exchange India BTCUSD signals mapped over real-time market structure
+            Delta Exchange India ETHUSD signals mapped over real-time market structure
           </p>
         </div>
 
@@ -123,7 +124,7 @@ function TradingViewChart({ defaultSymbol = 'BINANCE:BTCUSDT', activeSignal = nu
           <select
             aria-label="Chart symbol feed"
             value={selectedSymbol}
-            onChange={(e) => setSelectedSymbol(e.target.value)}
+            onChange={(e) => setUserSymbol(e.target.value)}
             className="min-h-[44px] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] text-[0.75rem] px-2.5 font-mono text-[var(--text)] cursor-pointer"
           >
             {POPULAR_SYMBOLS.map((s) => (

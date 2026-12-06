@@ -4,7 +4,7 @@ Replays the exact live pipeline (regime guard -> smc.py -> signal_engine lifecyc
 with conservative intra-bar SL/TP evaluation, fees, and slippage.
 
 CLI Usage (run from Server/):
-    python -m app.backtest --symbol BTCUSD --days 365
+    python -m app.backtest --symbol ETHUSD --days 365
 """
 from __future__ import annotations
 
@@ -44,7 +44,7 @@ _RESOLUTION_SECS = {"1m": 60, "5m": 300, "15m": 900, "1h": 3600, "4h": 14400, "1
 
 def fetch_historical_candles(
     client: DeltaClient,
-    symbol: str = "BTCUSD",
+    symbol: str = "ETHUSD",
     resolution: str = "15m",
     days: int = 365,
     cache_dir: Optional[Path] = None,
@@ -1144,7 +1144,7 @@ def print_cost_diagnostics(diag: Dict[str, Any], label: str = "ALL SIGNALS") -> 
 
 def run_cli(argv: Optional[List[str]] = None) -> Dict[str, Any]:
     parser = argparse.ArgumentParser(description="Run zero-lookahead SMC signal backtest on Delta Exchange candles.")
-    parser.add_argument("--symbol", default=config.strategy.symbol, help="Symbol (default: BTCUSD)")
+    parser.add_argument("--symbol", default=config.strategy.symbol, help="Symbol (default: ETHUSD)")
     parser.add_argument("--timeframe", default=config.strategy.timeframe, choices=["15m", "1h"], help="Primary entry timeframe (15m or 1h)")
     parser.add_argument("--days", type=int, default=365, help="Lookback days (default: 365)")
     parser.add_argument("--fee", type=float, default=config.risk.taker_fee_pct, help="Taker fee per side")

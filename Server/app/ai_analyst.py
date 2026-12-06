@@ -56,8 +56,8 @@ class GeminiMarketAnalyst:
 
     def analyze_market(
         self,
-        symbol: str = "BTCUSD",
-        price: float = 65000.0,
+        symbol: str = "ETHUSD",
+        price: float = 2500.0,
         regime: str = "TREND",
         rsi: float = 50.0,
         adx: float = 25.0,
@@ -71,7 +71,7 @@ class GeminiMarketAnalyst:
         Runs deep AI market analysis over the latest quantitative parameters.
         """
         prompt = (
-            f"You are a professional algorithmic cryptocurrency trading analyst for Bitcoin Perpetual futures on Delta Exchange.\n"
+            f"You are a professional algorithmic cryptocurrency trading analyst for {symbol} Perpetual futures on Delta Exchange.\n"
             f"Current quantitative market data:\n"
             f"- Symbol: {symbol}\n"
             f"- Current Price: ${price:,.2f}\n"
@@ -99,7 +99,7 @@ class GeminiMarketAnalyst:
         confidence = "70%"
         key_support = f"${price * 0.98:,.0f}"
         key_resistance = f"${price * 1.02:,.0f}"
-        summary = f"BTC trading at ${price:,.2f} in {regime} regime."
+        summary = f"{symbol} trading at ${price:,.2f} in {regime} regime."
         insights = []
 
         if raw_text:

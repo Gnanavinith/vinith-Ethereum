@@ -19,23 +19,23 @@ def main():
 
     client = make_delta_client(config.delta)
 
-    # 1. Test fetching products & dynamic BTC perpetual product ID discovery
+    # 1. Test fetching products & dynamic ETH perpetual product ID discovery
     try:
         log.info("Fetching products from Delta Exchange...")
         products = client.get_products()
         log.info("Successfully fetched %d products.", len(products))
 
-        btc_id = client.get_btc_product_id()
-        btc_symbol = client._btc_symbol
-        log.info("Successfully discovered BTC Perpetual product_id = %d, symbol = %s", btc_id, btc_symbol)
+        product_id = client.get_product_id(config.strategy.symbol)
+        symbol = client._symbol
+        log.info("Successfully discovered Perpetual product_id = %d, symbol = %s", product_id, symbol)
     except Exception as e:
-        log.error("Failed products fetch or BTC ID discovery: %s", e)
+        log.error("Failed products fetch or product ID discovery: %s", e)
         sys.exit(1)
 
     # 2. Test fetching candles
     try:
-        log.info("Fetching 15m historical candles for symbol=%s (product_id=%d)...", btc_symbol, btc_id)
-        df = client.get_candles(symbol=btc_symbol, resolution="15m", limit=50)
+        log.info("Fetching 15m historical candles for symbol=%s (product_id=%d)...", symbol, product_id)
+        df = client.get_candles(symbol=symbol, resolution="15m", limit=50)
         log.info("Successfully fetched candles DataFrame with shape %s", df.shape)
         if not df.empty:
             log.info("Latest candle:\n%s", df.tail(1).to_string())
@@ -45,8 +45,8 @@ def main():
 
     # 3. Test fetching L2 orderbook
     try:
-        log.info("Fetching L2 orderbook for product_id=%d...", btc_id)
-        book = client.get_l2_orderbook(product_id=btc_id)
+        log.info("Fetching L2 orderbook for product_id=%d...", product_id)
+        book = client.get_l2_orderbook(product_id=product_id)
         log.info("Successfully fetched orderbook. Keys: %s", list(book.keys()) if isinstance(book, dict) else type(book))
     except Exception as e:
         log.error("Failed orderbook fetch: %s", e)

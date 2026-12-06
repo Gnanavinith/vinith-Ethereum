@@ -32,7 +32,18 @@ def _format_datetime(ts: Optional[Any] = None) -> str:
 
 
 def _fmt_price(value: float) -> str:
-    return f"{float(value):,.0f}" if abs(float(value)) >= 100 else f"{float(value):,.2f}"
+    v = float(value)
+    if abs(v) >= 10000 and v.is_integer():
+        return f"{v:,.0f}"
+    return f"{v:,.2f}"
+
+
+def _asset_label(sig: Dict[str, Any]) -> str:
+    sym = str(sig.get("symbol") or config.strategy.symbol or "ETHUSD").upper()
+    for quote in ("USDT", "USDC", "USD"):
+        if sym.endswith(quote) and len(sym) > len(quote):
+            return sym[: -len(quote)]
+    return sym
 
 
 class TelegramNotifier:
@@ -85,7 +96,7 @@ class TelegramNotifier:
         if not self.chat_id:
             self.detect_chat_id(timeout=timeout)
         if not self.chat_id:
-            msg = "TELEGRAM_CHAT_ID missing: open t.me/btcvinithstrategybot, send /start, or set TELEGRAM_CHAT_ID in Environment."
+            msg = "TELEGRAM_CHAT_ID missing: open t.me/VinithEthereumBot, send /start, or set TELEGRAM_CHAT_ID in Environment."
             log.debug(msg)
             return False, msg
 
@@ -116,6 +127,11 @@ class TelegramNotifier:
 
                 err_detail = res.text[:200]
                 log.warning("Telegram HTTP %d: %s", res.status_code, err_detail)
+                if res.status_code == 400 and "chat not found" in err_detail.lower():
+                    return (
+                        False,
+                        "Chat not found — open https://t.me/VinithEthereumBot in Telegram and send /start first, then retry.",
+                    )
                 return False, f"HTTP {res.status_code}: {err_detail}"
             except Exception as e:
                 self._last_sent_at = time.monotonic()
@@ -139,8 +155,9 @@ class TelegramNotifier:
             if isinstance(zone, (list, tuple)) and len(zone) == 2
             else f"\nTF: {tf}"
         )
+        asset = _asset_label(sig)
         return (
-            f"{emoji} BTC {direction}\n"
+            f"{emoji} {asset} {direction}\n"
             f"Entry: {entry}\n"
             f"SL: {sl}\n"
             f"TP1: {tp1} | TP2: {tp2}\n"
@@ -167,9 +184,10 @@ class TelegramNotifier:
         r_line = f"\nResult: {realized:+.2f}R" if realized is not None and event in ("TP1_HIT", "TP2_HIT", "SL_HIT") else ""
         detail_line = f"\nDetail: {detail}" if detail else ""
         event_ts = sig.get("closed_ts") or sig.get("tp1_hit_ts") or sig.get("entry_touched_ts")
+        asset = _asset_label(sig)
         return (
             f"{header}\n"
-            f"BTC {direction} | Entry: {_fmt_price(sig.get('entry_price', 0.0))} | SL: {_fmt_price(sig.get('stop_loss', 0.0))}"
+            f"{asset} {direction} | Entry: {_fmt_price(sig.get('entry_price', 0.0))} | SL: {_fmt_price(sig.get('stop_loss', 0.0))}"
             f"{r_line}{detail_line}\n"
             f"Time: {_format_datetime(event_ts)}\n"
             f"ID: {sig_id}"

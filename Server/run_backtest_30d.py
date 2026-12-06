@@ -1,5 +1,5 @@
 """
-Script to run the backtest over the last 30 days of BTC candles (15m and 1h) and print diagnostics.
+Script to run the backtest over the last 30 days of ETH candles (15m and 1h) and print diagnostics.
 """
 import sys
 import os
@@ -17,14 +17,14 @@ def main():
     client = make_delta_client(config.delta)
 
     try:
-        btc_id = client.get_btc_product_id()
-        btc_symbol = client._btc_symbol
-        print(f"Target Symbol: {btc_symbol} (Product ID: {btc_id})")
+        eth_id = client.get_product_id(config.strategy.symbol)
+        eth_symbol = client._symbol
+        print(f"Target Symbol: {eth_symbol} (Product ID: {eth_id})")
 
         # Fetch smaller sample (e.g. 500 candles = ~5 days) to ensure fast and reliable execution
         print("Fetching last 500 candles of 15m and 200 candles of 1h...")
-        df_15m = client.get_candles(symbol=btc_symbol, resolution="15m", limit=500)
-        df_1h = client.get_candles(symbol=btc_symbol, resolution="1h", limit=200)
+        df_15m = client.get_candles(symbol=eth_symbol, resolution="15m", limit=500)
+        df_1h = client.get_candles(symbol=eth_symbol, resolution="1h", limit=200)
 
         print(f"Fetched {len(df_15m)} 15m candles and {len(df_1h)} 1h candles.")
 
@@ -36,7 +36,7 @@ def main():
         results = backtester.run()
 
         print("\n" + "="*50)
-        print("BACKTEST RESULTS (BTC)")
+        print(f"BACKTEST RESULTS ({eth_symbol})")
         print("="*50)
         print(f"Cycles Evaluated : {results['cycles_evaluated']}")
         print(f"Trades Taken     : {results['trades_taken']}")

@@ -44,12 +44,12 @@ class RiskManager:
         return True, "OK"
 
     def _contracts_from_stop_distance(self, equity: float, sl_distance: float) -> int:
-        """Compute fixed-fractional BTCUSD contracts (0.001 BTC/contract) from stop distance."""
+        """Compute fixed-fractional contracts (default 0.01 ETH/contract for ETHUSD) from stop distance."""
         if sl_distance <= 0 or equity <= 0:
             return 0
         risk_amount = equity * self.cfg.risk_per_trade_pct
-        contract_unit_btc = 0.001
-        risk_per_contract = contract_unit_btc * sl_distance
+        contract_unit = getattr(self.cfg, "contract_value", 0.01) or 0.01
+        risk_per_contract = contract_unit * sl_distance
         if risk_per_contract <= 0:
             return 0
         num_contracts = int(risk_amount / risk_per_contract)

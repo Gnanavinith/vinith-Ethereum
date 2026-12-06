@@ -38,7 +38,31 @@ async def connect_mongo():
         db_manager.db = db_manager.client[config.mongodb_db_name]
         # Ping to test connection
         await db_manager.client.admin.command('ping')
-        log.info("Connected to MongoDB successfully (DB: %s)", config.mongodb_db_name)
+        # Ensure Ethereum-specific collections & indexes exist
+        existing_cols = set(await db_manager.db.list_collection_names())
+        for col_name in (
+            config.mongodb_signals_collection,
+            config.mongodb_trades_collection,
+            config.mongodb_equity_collection,
+        ):
+            if col_name and col_name not in existing_cols:
+                try:
+                    await db_manager.db.create_collection(col_name)
+                except Exception:
+                    pass
+        try:
+            sig_col = db_manager.db[config.mongodb_signals_collection]
+            await sig_col.create_index("id", unique=True)
+            await sig_col.create_index([("created_ts", -1)])
+        except Exception as idx_exc:
+            log.debug("Index creation skipped on %s: %s", config.mongodb_signals_collection, idx_exc)
+        log.info(
+            "Connected to MongoDB successfully (DB: %s, collections: signals=%s, trades=%s, equity=%s)",
+            config.mongodb_db_name,
+            config.mongodb_signals_collection,
+            config.mongodb_trades_collection,
+            config.mongodb_equity_collection,
+        )
     except Exception as e:
         db_manager.db = None
         log.warning("Could not connect to MongoDB (running without DB persistence): %s", e)
@@ -53,8 +77,8 @@ async def close_mongo():
 async def save_trade(trade_doc: Dict[str, Any]):
     if db_manager.db is not None:
         try:
-            await db_manager.db.trades.insert_one(trade_doc)
-            log.info("Trade entry stored in MongoDB successfully.")
+            await db_manager.db[config.mongodb_trades_collection].insert_one(trade_doc)
+            log.info("Trade entry stored in MongoDB (%s) successfully.", config.mongodb_trades_collection)
         except Exception as e:
             log.error("Failed to save trade to MongoDB: %s", e)
 
@@ -62,8 +86,8 @@ async def save_trade(trade_doc: Dict[str, Any]):
 async def save_trade_exit(filter_query: Dict[str, Any], exit_doc: Dict[str, Any]):
     if db_manager.db is not None:
         try:
-            await db_manager.db.trades.update_one(filter_query, {"$set": exit_doc}, upsert=True)
-            log.info("Trade exit & PnL stored in MongoDB successfully.")
+            await db_manager.db[config.mongodb_trades_collection].update_one(filter_query, {"$set": exit_doc}, upsert=True)
+            log.info("Trade exit & PnL stored in MongoDB (%s) successfully.", config.mongodb_trades_collection)
         except Exception as e:
             log.error("Failed to save trade exit to MongoDB: %s", e)
 
@@ -71,7 +95,7 @@ async def save_trade_exit(filter_query: Dict[str, Any], exit_doc: Dict[str, Any]
 async def save_equity_snapshot(snapshot_doc: Dict[str, Any]):
     if db_manager.db is not None:
         try:
-            await db_manager.db.equity_logs.insert_one(snapshot_doc)
+            await db_manager.db[config.mongodb_equity_collection].insert_one(snapshot_doc)
         except Exception as e:
             log.error("Failed to save equity snapshot to MongoDB: %s", e)
 
@@ -79,7 +103,7 @@ async def save_equity_snapshot(snapshot_doc: Dict[str, Any]):
 async def get_recent_trades_from_db(limit: int = 100) -> List[Dict[str, Any]]:
     if db_manager.db is not None:
         try:
-            cursor = db_manager.db.trades.find({}, {"_id": 0}).sort("ts", -1).limit(limit)
+            cursor = db_manager.db[config.mongodb_trades_collection].find({}, {"_id": 0}).sort("ts", -1).limit(limit)
             return await cursor.to_list(length=limit)
         except Exception as e:
             log.error("Failed to fetch trades from MongoDB: %s", e)
@@ -90,7 +114,7 @@ async def save_signal_to_db(signal_doc: Dict[str, Any]):
     if db_manager.db is not None:
         try:
             doc = dict(signal_doc)
-            await db_manager.db.signals.update_one(
+            await db_manager.db[config.mongodb_signals_collection].update_one(
                 {"id": doc["id"]},
                 {"$set": doc},
                 upsert=True,
@@ -102,7 +126,7 @@ async def save_signal_to_db(signal_doc: Dict[str, Any]):
 async def get_signals_from_db(limit: int = 200) -> List[Dict[str, Any]]:
     if db_manager.db is not None:
         try:
-            cursor = db_manager.db.signals.find({}, {"_id": 0}).sort("created_ts", -1).limit(limit)
+            cursor = db_manager.db[config.mongodb_signals_collection].find({}, {"_id": 0}).sort("created_ts", -1).limit(limit)
             return await cursor.to_list(length=limit)
         except Exception as e:
             log.error("Failed to fetch signals from MongoDB: %s", e)

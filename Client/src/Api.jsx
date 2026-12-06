@@ -6,7 +6,7 @@ const BASE =
   import.meta.env.VITE_API_BASE ||
   (typeof window !== 'undefined' && window.location.hostname === 'localhost'
     ? 'http://localhost:8000'
-    : 'https://complete-trade-auto.onrender.com')
+    : 'https://complete-trade-auto-eth-backend.onrender.com')
 
 export const API = BASE.replace(/\/$/, '')
 
@@ -118,6 +118,7 @@ export const scanSignals = () => postJSON('/signals/scan')
 export const testTelegram = (msg) =>
   postJSON(`/test-telegram${msg ? `?message=${encodeURIComponent(msg)}` : ''}`)
 
+export const getLatestBacktest = () => fetchJSON('/backtest/latest')
 export const runBacktest = (params = {}) => {
   const qs = new URLSearchParams()
   if (params.entry_order_type) qs.set('entry_order_type', params.entry_order_type)
@@ -149,6 +150,7 @@ const api = {
   getLastDecision,
   scanSignals,
   testTelegram,
+  getLatestBacktest,
   runBacktest,
   getAIAnalysis,
   generateAIAnalysis,
