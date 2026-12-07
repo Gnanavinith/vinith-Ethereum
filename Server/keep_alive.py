@@ -7,7 +7,7 @@ import time
 import requests
 from datetime import datetime
 
-URL = os.getenv("KEEP_ALIVE_URL", "https://complete-trade-auto-eth-backend.onrender.com/status")
+URL = os.getenv("KEEP_ALIVE_URL", "https://vinith-ethereum.onrender.com/status")
 INTERVAL_SECONDS = 600  # 10 minutes (Render spins down after 15 minutes)
 
 def ping():

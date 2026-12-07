@@ -34,7 +34,7 @@ async def connect_mongo():
 
     log.info("Attempting to connect to MongoDB at %s...", masked_uri)
     try:
-        db_manager.client = AsyncIOMotorClient(clean_uri)
+        db_manager.client = AsyncIOMotorClient(clean_uri, serverSelectionTimeoutMS=5000)
         db_manager.db = db_manager.client[config.mongodb_db_name]
         # Ping to test connection
         await db_manager.client.admin.command('ping')

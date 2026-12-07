@@ -6,7 +6,7 @@ const BASE =
   import.meta.env.VITE_API_BASE ||
   (typeof window !== 'undefined' && window.location.hostname === 'localhost'
     ? 'http://localhost:8000'
-    : 'https://complete-trade-auto-eth-backend.onrender.com')
+    : 'https://vinith-ethereum.onrender.com')
 
 export const API = BASE.replace(/\/$/, '')
 

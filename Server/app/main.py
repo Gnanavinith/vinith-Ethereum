@@ -131,7 +131,7 @@ app.add_middleware(
         "http://localhost:5174",
         "http://127.0.0.1:5174",
         "http://localhost:3000",
-        "https://complete-trade-auto.onrender.com",
+        "https://vinith-ethereum.onrender.com",
         "https://cerulean-pastelito-d34ce8.netlify.app",
         "*",
     ],

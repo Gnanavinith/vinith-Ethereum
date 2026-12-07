@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: complete-trade-auto-eth-backend
+    name: vinith-ethereum
     env: python
     region: oregon
     plan: free
