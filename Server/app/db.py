@@ -44,6 +44,7 @@ async def connect_mongo():
             config.mongodb_signals_collection,
             config.mongodb_trades_collection,
             config.mongodb_equity_collection,
+            config.mongodb_subscribers_collection,
         ):
             if col_name and col_name not in existing_cols:
                 try:
@@ -54,14 +55,17 @@ async def connect_mongo():
             sig_col = db_manager.db[config.mongodb_signals_collection]
             await sig_col.create_index("id", unique=True)
             await sig_col.create_index([("created_ts", -1)])
+            sub_col = db_manager.db[config.mongodb_subscribers_collection]
+            await sub_col.create_index("chat_id", unique=True)
         except Exception as idx_exc:
-            log.debug("Index creation skipped on %s: %s", config.mongodb_signals_collection, idx_exc)
+            log.debug("Index creation skipped on Mongo collections: %s", idx_exc)
         log.info(
-            "Connected to MongoDB successfully (DB: %s, collections: signals=%s, trades=%s, equity=%s)",
+            "Connected to MongoDB successfully (DB: %s, collections: signals=%s, trades=%s, equity=%s, subscribers=%s)",
             config.mongodb_db_name,
             config.mongodb_signals_collection,
             config.mongodb_trades_collection,
             config.mongodb_equity_collection,
+            config.mongodb_subscribers_collection,
         )
     except Exception as e:
         db_manager.db = None
@@ -130,4 +134,45 @@ async def get_signals_from_db(limit: int = 200) -> List[Dict[str, Any]]:
             return await cursor.to_list(length=limit)
         except Exception as e:
             log.error("Failed to fetch signals from MongoDB: %s", e)
+    return []
+
+
+async def upsert_telegram_subscriber(chat_id: str, meta: Optional[Dict[str, Any]] = None):
+    if db_manager.db is not None:
+        try:
+            doc: Dict[str, Any] = {"chat_id": str(chat_id), "active": True}
+            if meta:
+                for k in ("chat_type", "username", "first_name", "last_name", "title", "subscribed_ts"):
+                    if meta.get(k) is not None:
+                        doc[k] = meta[k]
+            await db_manager.db[config.mongodb_subscribers_collection].update_one(
+                {"chat_id": str(chat_id)},
+                {"$set": doc},
+                upsert=True,
+            )
+        except Exception as e:
+            log.error("Failed to save Telegram subscriber to MongoDB: %s", e)
+
+
+async def remove_telegram_subscriber(chat_id: str):
+    if db_manager.db is not None:
+        try:
+            await db_manager.db[config.mongodb_subscribers_collection].update_one(
+                {"chat_id": str(chat_id)},
+                {"$set": {"active": False}},
+            )
+        except Exception as e:
+            log.error("Failed to deactivate Telegram subscriber in MongoDB: %s", e)
+
+
+async def get_telegram_subscribers() -> List[Dict[str, Any]]:
+    if db_manager.db is not None:
+        try:
+            cursor = db_manager.db[config.mongodb_subscribers_collection].find(
+                {"active": {"$ne": False}},
+                {"_id": 0},
+            )
+            return await cursor.to_list(length=500)
+        except Exception as e:
+            log.error("Failed to fetch Telegram subscribers from MongoDB: %s", e)
     return []

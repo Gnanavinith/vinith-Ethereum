@@ -113,6 +113,10 @@ class StrategyConfig:
 class TelegramConfig:
     bot_token: str = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     chat_id: str = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+    subscribers_file: str = os.getenv(
+        "TELEGRAM_SUBSCRIBERS_FILE",
+        str(Path(__file__).resolve().parent.parent / "data" / "telegram_subscribers.json"),
+    )
 
 
 @dataclass
@@ -149,6 +153,7 @@ class AppConfig:
     mongodb_signals_collection: str = os.getenv("MONGODB_SIGNALS_COLLECTION", "eth_signals")
     mongodb_trades_collection: str = os.getenv("MONGODB_TRADES_COLLECTION", "eth_trades")
     mongodb_equity_collection: str = os.getenv("MONGODB_EQUITY_COLLECTION", "eth_equity_logs")
+    mongodb_subscribers_collection: str = os.getenv("MONGODB_SUBSCRIBERS_COLLECTION", "eth_telegram_subscribers")
     signals_log_file: str = os.getenv(
         "SIGNALS_LOG_FILE",
         str(Path(__file__).resolve().parent.parent / "data" / "signals.json"),

@@ -31,6 +31,9 @@ from app.db import (
     close_mongo,
     save_signal_to_db,
     get_signals_from_db,
+    upsert_telegram_subscriber,
+    remove_telegram_subscriber,
+    get_telegram_subscribers,
 )
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -113,6 +116,15 @@ async def lifespan(app: FastAPI):
                 signal_engine.signal_logger.upsert_signal(s)
     except Exception as e:
         log.warning("Could not hydrate signals from MongoDB: %s", e)
+
+    # Hydrate Telegram subscribers from MongoDB & ensure env seed IDs are persisted
+    try:
+        db_subs = await get_telegram_subscribers()
+        telegram_notifier.merge_subscribers([s.get("chat_id") for s in db_subs if s.get("chat_id")])
+        for seed_id in telegram_notifier._parse_env_chat_ids():
+            await upsert_telegram_subscriber(seed_id, {"chat_type": "seed", "subscribed_ts": int(time.time())})
+    except Exception as e:
+        log.warning("Could not hydrate Telegram subscribers from MongoDB: %s", e)
 
     global engine_task
     engine_task = asyncio.create_task(signal_loop())
@@ -303,6 +315,7 @@ def get_config():
             "configured": telegram_notifier.is_configured(),
             "has_token": bool(telegram_notifier.bot_token),
             "has_chat_id": bool(telegram_notifier.chat_id),
+            "subscriber_count": len(telegram_notifier.get_target_chat_ids()),
         },
         "delta": {
             "env": config.delta.env,
@@ -344,7 +357,86 @@ def test_telegram(message: str = "Complete Trade Auto (Phase 1 Signal-Only): Tel
         "has_token": bool(telegram_notifier.bot_token),
         "has_chat_id": bool(telegram_notifier.chat_id),
         "chat_id": telegram_notifier.chat_id,
+        "subscriber_count": len(telegram_notifier.get_target_chat_ids()),
     }
+
+
+@app.get("/telegram/subscribers")
+async def list_telegram_subscribers():
+    """Return active Telegram subscribers (MongoDB + env seed + local fallback)."""
+    db_subs = await get_telegram_subscribers()
+    return {
+        "target_chat_ids": telegram_notifier.get_target_chat_ids(),
+        "count": len(telegram_notifier.get_target_chat_ids()),
+        "db_subscribers": db_subs,
+    }
+
+
+@app.post("/telegram/webhook")
+async def telegram_webhook(update: dict):
+    """Handle Telegram bot webhook updates: auto-subscribe on /start or group join, unsubscribe on /stop."""
+    now_ts = int(time.time())
+    msg = update.get("message") or update.get("edited_message") or update.get("channel_post") or {}
+    chat = msg.get("chat") or {}
+    chat_id = chat.get("id")
+
+    if chat_id is not None:
+        text = str(msg.get("text") or "").strip()
+        cmd = text.split()[0].split("@")[0].lower() if text.startswith("/") else ""
+        sender = msg.get("from") or {}
+        meta = {
+            "chat_type": chat.get("type"),
+            "username": sender.get("username") or chat.get("username"),
+            "first_name": sender.get("first_name") or chat.get("first_name"),
+            "last_name": sender.get("last_name") or chat.get("last_name"),
+            "title": chat.get("title"),
+            "subscribed_ts": now_ts,
+        }
+
+        if cmd == "/start":
+            telegram_notifier.add_subscriber(chat_id)
+            await upsert_telegram_subscriber(str(chat_id), meta)
+            telegram_notifier.send_to_chat(
+                chat_id,
+                f"✅ Subscribed to Complete Trade Auto ({config.strategy.symbol}) signals.\nSend /stop anytime to unsubscribe.",
+            )
+            return {"ok": True, "action": "subscribed", "chat_id": str(chat_id)}
+
+        if cmd == "/stop":
+            telegram_notifier.remove_subscriber(chat_id)
+            await remove_telegram_subscriber(str(chat_id))
+            telegram_notifier.send_to_chat(
+                chat_id,
+                "🛑 Unsubscribed from signals. Send /start anytime to resubscribe.",
+            )
+            return {"ok": True, "action": "unsubscribed", "chat_id": str(chat_id)}
+
+    member_upd = update.get("my_chat_member") or {}
+    m_chat = member_upd.get("chat") or {}
+    m_chat_id = m_chat.get("id")
+    new_status = str((member_upd.get("new_chat_member") or {}).get("status") or "").lower()
+    if m_chat_id is not None:
+        if new_status in ("member", "administrator"):
+            telegram_notifier.add_subscriber(m_chat_id)
+            await upsert_telegram_subscriber(
+                str(m_chat_id),
+                {
+                    "chat_type": m_chat.get("type"),
+                    "title": m_chat.get("title"),
+                    "subscribed_ts": now_ts,
+                },
+            )
+            telegram_notifier.send_to_chat(
+                m_chat_id,
+                f"✅ Complete Trade Auto ({config.strategy.symbol}) bot connected to this chat.",
+            )
+            return {"ok": True, "action": "subscribed_member", "chat_id": str(m_chat_id)}
+        if new_status in ("left", "kicked"):
+            telegram_notifier.remove_subscriber(m_chat_id)
+            await remove_telegram_subscriber(str(m_chat_id))
+            return {"ok": True, "action": "unsubscribed_member", "chat_id": str(m_chat_id)}
+
+    return {"ok": True, "action": "ignored"}
 
 
 @app.get("/symbols")

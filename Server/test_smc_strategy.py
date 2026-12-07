@@ -520,6 +520,51 @@ def test_placebo_lifecycle_parity():
     assert ci_lo < (sum([-1.0, -1.0, 1.5, 2.0, -0.5, 1.2]) / 6) < ci_hi
 
 
+def test_telegram_subscribers_and_webhook(monkeypatch):
+    from fastapi.testclient import TestClient
+    from app import main as app_main
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        subs_file = os.path.join(tmpdir, "subs.json")
+        notifier = TelegramNotifier(min_interval_seconds=0.0, subscribers_file=subs_file)
+        monkeypatch.setenv("TELEGRAM_CHAT_ID", "111,-100222")
+        monkeypatch.setenv("TELEGRAM_BOT_TOKEN", "dummy:token")
+
+        sent_calls = []
+
+        def _fake_send_to_chat(cid, text, timeout=10.0):
+            sent_calls.append((str(cid), text))
+            return True, "Sent successfully"
+
+        monkeypatch.setattr(notifier, "send_to_chat", _fake_send_to_chat)
+        assert notifier.get_target_chat_ids() == ["111", "-100222"]
+
+        notifier.add_subscriber("333")
+        assert notifier.get_target_chat_ids() == ["111", "-100222", "333"]
+
+        ok, detail = notifier.send_message("ETH LONG test")
+        assert ok is True and "3/3" in detail
+        assert [c[0] for c in sent_calls] == ["111", "-100222", "333"]
+
+        # Test /telegram/webhook /start and /stop via FastAPI TestClient
+        monkeypatch.setattr(app_main, "telegram_notifier", notifier)
+        client = TestClient(app_main.app)
+
+        r_start = client.post("/telegram/webhook", json={
+            "message": {"chat": {"id": 444, "type": "private", "first_name": "Guru"}, "text": "/start"}
+        })
+        assert r_start.status_code == 200
+        assert r_start.json()["action"] == "subscribed"
+        assert "444" in notifier.get_target_chat_ids()
+
+        r_stop = client.post("/telegram/webhook", json={
+            "message": {"chat": {"id": 444, "type": "private"}, "text": "/stop"}
+        })
+        assert r_stop.status_code == 200
+        assert r_stop.json()["action"] == "unsubscribed"
+        assert "444" not in notifier.get_target_chat_ids()
+
+
 if __name__ == "__main__":
     test_execution_hard_blocked()
     test_session_and_news_filters()
